@@ -28,7 +28,15 @@ static void (*co_swap)(cothread_t, cothread_t) = 0;
 #endif
 static const unsigned long co_swap_function[1024] = {
   0xe8a16ff0,  /* stmia r1!, {r4-r11,sp,lr} */
-  0xe8b0aff0,  /* ldmia r0!, {r4-r11,sp,pc} */
+  0xe8b06ff0,  /* ldmia r0!, {r4-r11,sp,lr} */
+  #ifdef __ARM_FP
+  0xeca18b10,  /* vstmia r1!, {d8-d15}      */
+  0xeef12a10,  /* vmrs r2, fpscr            */
+  0xe5812000,  /* str r2, [r1]              */
+  0xecb08b10,  /* vldmia r0!, {d8-d15}      */
+  0xe5902000,  /* ldr r2, [r0]              */
+  0xeee12a10,  /* vmsr fpscr, r2            */
+  #endif
   0xe12fff1e,  /* bx lr                     */
 };
 
@@ -62,6 +70,9 @@ cothread_t co_create(unsigned int size, void (*entrypoint)(void),
     unsigned long* p = (unsigned long*)((unsigned char*)handle + size);
     handle[8] = (unsigned long)p;
     handle[9] = (unsigned long)entrypoint;
+    #ifdef __ARM_FP
+    handle[26] = __builtin_arm_get_fpscr();
+    #endif
   }
 
   return handle;
