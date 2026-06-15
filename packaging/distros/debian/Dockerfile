@@ -8,6 +8,7 @@ ARG BASE_BUILDER
 
 # Multiarch support
 FROM multiarch/qemu-user-static:x86_64-aarch64 AS multiarch-aarch64
+FROM multiarch/qemu-user-static:x86_64-arm AS multiarch-arm
 
 # debian/buster base image
 FROM debian:buster-slim AS debian-buster-base
@@ -118,6 +119,41 @@ RUN apt-get -qq update && \
     curl -jksSL "${cmake_download_url}" | tar -xzf - -C "${CMAKE_HOME}" --strip-components 1
 
 ENV PATH="${CMAKE_HOME}/bin:${PATH}"
+
+################################################################
+################################################################
+################################################################
+################################################################
+
+# debian/bullseye.arm32v7 base image
+FROM --platform=linux/arm/v7 debian:bullseye-slim AS debian-bullseye.arm32v7-base
+ENV DEBIAN_FRONTEND="noninteractive" \
+    CMAKE_HOME="/opt/cmake" \
+    CMAKE_SRC="/root/cmake"
+
+COPY --from=multiarch-arm /usr/bin/qemu-arm-static /usr/bin/qemu-arm-static
+
+# hadolint ignore=DL3008,DL3015
+RUN apt-get -qq update && \
+    apt-get install -y curl ca-certificates build-essential \
+    make bash sudo wget unzip dh-make \
+    libsystemd-dev zlib1g-dev flex bison \
+    libssl1.1 libssl-dev libpq-dev postgresql-server-dev-all \
+    libsasl2-2 libsasl2-dev libyaml-dev libcurl4-openssl-dev pkg-config \
+    tar gzip && \
+    apt-get install -y --reinstall lsb-base lsb-release
+
+ARG CMAKE_TAR_PATH
+COPY $CMAKE_TAR_PATH /opt/cmake.tar
+RUN mkdir -p "${CMAKE_HOME}" && \
+    tar -xf /opt/cmake.tar -C "${CMAKE_HOME}" --strip-components 1
+
+ENV PATH="${CMAKE_HOME}/bin:${PATH}"
+
+################################################################
+################################################################
+################################################################
+################################################################
 
 # debian/bookworm base image
 FROM debian:bookworm-slim AS debian-bookworm-base
@@ -244,6 +280,7 @@ ARG FLB_OUT_KAFKA=On
 ARG FLB_OUT_PGSQL=On
 ARG FLB_JEMALLOC=On
 ARG FLB_CHUNK_TRACE=On
+ARG WAMR_BUILD_TARGET=
 
 ENV CFLAGS=$CFLAGS
 RUN cmake -DCMAKE_INSTALL_PREFIX="$CMAKE_INSTALL_PREFIX" \
@@ -258,6 +295,7 @@ RUN cmake -DCMAKE_INSTALL_PREFIX="$CMAKE_INSTALL_PREFIX" \
     -DFLB_NIGHTLY_BUILD="$FLB_NIGHTLY_BUILD" \
     -DFLB_JEMALLOC="${FLB_JEMALLOC}" \
     -DFLB_CHUNK_TRACE="${FLB_CHUNK_TRACE}" \
+    -DWAMR_BUILD_TARGET="${WAMR_BUILD_TARGET}" \
     ../
 
 VOLUME [ "/output" ]
